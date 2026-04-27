@@ -1,0 +1,11 @@
+# Remote state (recommended for GitHub Actions). Rename to backend.tf and fill values
+# after creating a storage account + container manually or with a one-off bootstrap.
+#
+# terraform {
+#   backend "azurerm" {
+#     resource_group_name  = "tfstate-rg"
+#     storage_account_name = "tfstatepaiagent" # globally unique, 3-24 alnum
+#     container_name       = "tfstate"
+#     key                  = "personal-ai-agent.tfstate"
+#   }
+# }

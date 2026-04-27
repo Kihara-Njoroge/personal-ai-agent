@@ -87,15 +87,24 @@ class Settings(BaseSettings):
     REDIS_PASSWORD: Optional[str] = config("REDIS_PASSWORD", default=None)
     REDIS_DB: str = config("REDIS_DB", default=0, cast=str)
     REDIS_USER: Optional[str] = config("REDIS_USER", default=None)
-
+    REDIS_SSL: bool = config("REDIS_SSL", default=False, cast=bool)
 
     @property
     def REDIS_URL(self) -> str:
+        from urllib.parse import quote
+
+        scheme = "rediss" if self.REDIS_SSL else "redis"
+        db = int(self.REDIS_DB) if str(self.REDIS_DB).isdigit() else 0
+        host = self.REDIS_HOST
+        port = self.REDIS_PORT
         if self.REDIS_PASSWORD and self.REDIS_USER:
-            return f"redis://{self.REDIS_USER}:{self.REDIS_USER}:{self.REDIS_PASSWORD}@{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
-        if self.REDIS_PASSWORD and not self.REDIS_USER:
-            return f"redis://:{self.REDIS_USER}:{self.REDIS_PASSWORD}@{self.REDIS_HOST}:{self.REDIS_PORT}/{int(self.REDIS_DB)}"
-        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{int(self.REDIS_DB)}"
+            u = quote(str(self.REDIS_USER), safe="")
+            p = quote(str(self.REDIS_PASSWORD), safe="")
+            return f"{scheme}://{u}:{p}@{host}:{port}/{db}"
+        if self.REDIS_PASSWORD:
+            p = quote(str(self.REDIS_PASSWORD), safe="")
+            return f"{scheme}://:{p}@{host}:{port}/{db}"
+        return f"{scheme}://{host}:{port}/{db}"
 
     OPENAI_API_KEY: str = config("OPENAI_API_KEY", default="")
     OPENAI_BASE_URL: str = config("OPENAI_BASE_URL", default="https://api.openai.com/v1")

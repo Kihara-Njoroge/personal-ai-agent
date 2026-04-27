@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (do not commit secrets).
+# location   = "eastus2"
+# project    = "paiagent"
+# enable_redis = true
+# deploy_container_apps = false   # set true after first images are pushed to ACR
+
+# secret_key     = "change-me-long-random"
+# openai_api_key = "sk-..."
