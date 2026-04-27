@@ -117,8 +117,9 @@ async def _gmail_threads_list(
             "ok": False,
             "error": "not_configured",
             "message": (
-                "No Gmail token. Link Google/Gmail in Integrations or set GMAIL_ACCESS_TOKEN / "
-                "GOOGLE_REFRESH_TOKEN in backend .env."
+                "No Gmail API token found for this user. App login with Google does not store inbox credentials. "
+                "Use Integrations → Google OAuth (with Gmail scope), or set GMAIL_ACCESS_TOKEN / "
+                "GOOGLE_REFRESH_TOKEN in the backend environment."
             ),
         }
     params = {"q": query, "maxResults": min(max_results, 100)}

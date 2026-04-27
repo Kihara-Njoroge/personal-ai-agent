@@ -115,6 +115,8 @@ Combine:
 * Calendar: `task.result` from the calendar step (often `events` or the list returned by `list_events` — use whatever structure appears in task results).
 * Gmail: `task.result.threads` or parsed summary fields from the Gmail step.
 
+**Gmail unavailable (CRITICAL):** If any Gmail task’s `task.result` has **`gmail_ok: false`** or a non-empty **`gmail_error`** / **`user_facing_hint`**, that is **not** the same as “session expired” unless the hint says so. **Do not** throw away the whole weekly summary: if the calendar task succeeded, you **must still** render the **Calendar / events** section from that task. Put Gmail under **⚠️ Issues** and quote or closely paraphrase **`user_facing_hint`** so the user knows they may need **Integrations → Google** (mail scope) or server env tokens — **not** only “reconnect Gmail” when they only use Google for sign-in.
+
 ---
 
 ## Visual Formatting Rules (PREMIUM)

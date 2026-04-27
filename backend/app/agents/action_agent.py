@@ -2,7 +2,7 @@ import asyncio
 import time
 import json
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Mapping
 
 from app.utils.logger import log_exception
 from app.agents.state import AgentState, TaskStatus
@@ -71,10 +71,40 @@ class ActionAgent:
         """Safe JSON serialization using utility."""
         return safe_json_dumps(obj)
 
+    def _gmail_tool_error_result(self, result: Mapping[str, Any]) -> Dict[str, Any]:
+        """Stable shape when Gmail MCP returns ok: false (avoid LLM softening the diagnosis)."""
+        err = str(result.get("error") or "unknown").lower()
+        api_msg = (result.get("message") or "").strip()
+        if err == "not_configured":
+            hint = (
+                "No Gmail API credentials are stored for your user. "
+                "Signing in with Google only verifies your identity; it does not authorize the app to read mail. "
+                "Open **Integrations** and complete **Google** OAuth with Gmail access (or set "
+                "`GMAIL_ACCESS_TOKEN` / `GOOGLE_REFRESH_TOKEN` in the backend `.env` as in `.env.example`)."
+            )
+        elif err == "forbidden":
+            hint = (
+                "Gmail returned 403 (forbidden). Common causes: Gmail API not enabled for your Google Cloud project, "
+                "OAuth consent missing **gmail.readonly** (or broader mail) scope, or `GMAIL_ACCESS_TOKEN` in `.env` "
+                "overriding with a calendar-only token. Reconnect Google in Integrations with Mail scope."
+            )
+        else:
+            hint = api_msg or "Gmail request failed."
+        return {
+            "threads": [],
+            "gmail_ok": False,
+            "gmail_error": err,
+            "user_facing_hint": hint,
+            "upstream_message": api_msg or None,
+        }
+
     async def _parse_result(self, mcp_server: str, result: Any) -> Any:
         """
         Uses a specialized parser prompt to clean up and structure tool output.
         """
+        if isinstance(result, dict) and result.get("ok") is False and mcp_server == "gmail":
+            return self._gmail_tool_error_result(result)
+
         parser_prompts = {
             "github": ACTION_GITHUB_PARSER_PROMPT,
             "calendar": ACTION_CALENDAR_PARSER_PROMPT,

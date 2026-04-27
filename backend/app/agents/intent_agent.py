@@ -2,6 +2,7 @@ from typing import Dict, Any
 import json
 import re
 import logging
+from datetime import datetime, timezone
 
 from app.agents.state import AgentState
 from app.core.openai_client import OpenAIClient
@@ -37,9 +38,8 @@ class IntentAgent:
         user_input = state["user_input"]
         chat_history = state.get("chat_history") or []
 
-        prompt = INTENT_CLASSIFIER_PROMPT.replace(
-            "{{current_date}}", "2026-04-24"
-        )
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        prompt = INTENT_CLASSIFIER_PROMPT.replace("{{current_date}}", today)
 
         user_context = state.get("user_context", {})
         if user_context:

@@ -99,27 +99,29 @@ export function useChat(initialSessionId?: string) {
     };
   }, []);
 
-  // Fetch history if sessionId is provided
+  // Fetch history when we have a session and are not mid-send.
+  // Avoid racing `session_created` (fires before the graph finishes): history is still empty
+  // then, and `[]` would overwrite the optimistic user + assistant placeholder.
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || pending) return;
 
     let cancelled = false;
     const loadHistory = async () => {
       const result = await fetchSessionHistory(sessionId);
-      if (!cancelled && result.success && result.data) {
-        const historyMsgs: ChatMessage[] = result.data.map((m: any) => {
-          const raw = m.timestamp ?? m.created_at;
-          const ts = raw ? new Date(raw) : new Date();
-          const stamp = Number.isNaN(ts.getTime()) ? new Date() : ts;
-          return {
-            id: m.id || nextId(),
-            role: m.role === "agent" ? "assistant" : "user",
-            content: m.message,
-            timestamp: stamp,
-          };
-        });
-        setMessages(historyMsgs);
-      }
+      if (cancelled || !result.success || !Array.isArray(result.data)) return;
+
+      const historyMsgs: ChatMessage[] = result.data.map((m: any) => {
+        const raw = m.timestamp ?? m.created_at;
+        const ts = raw ? new Date(raw) : new Date();
+        const stamp = Number.isNaN(ts.getTime()) ? new Date() : ts;
+        return {
+          id: m.id != null ? String(m.id) : nextId(),
+          role: m.role === "agent" ? "assistant" : "user",
+          content: m.message,
+          timestamp: stamp,
+        };
+      });
+      setMessages(historyMsgs);
     };
 
     void loadHistory();
@@ -127,7 +129,7 @@ export function useChat(initialSessionId?: string) {
     return () => {
       cancelled = true;
     };
-  }, [sessionId]);
+  }, [sessionId, pending]);
 
   const sendMessage = useCallback(
     async (text: string) => {

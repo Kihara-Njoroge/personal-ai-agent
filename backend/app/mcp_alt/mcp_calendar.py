@@ -1,7 +1,7 @@
-import os
 import logging
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Any, Dict, List
-from datetime import datetime
+
 from mcp.server.fastmcp import FastMCP
 from googleapiclient.discovery import build
 from google.oauth2.credentials import Credentials
@@ -15,6 +15,28 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("mcp-calendar")
 
 server = FastMCP("calendar")
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _parse_rfc3339_utc(value: str) -> datetime | None:
+    if not value or not isinstance(value, str):
+        return None
+    s = value.strip()
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _to_rfc3339_z(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
 
 async def get_calendar_service(user_id: Optional[str] = None):
 
@@ -61,21 +83,37 @@ async def get_calendar_service(user_id: Optional[str] = None):
 
 @server.tool()
 async def list_events(time_min: Optional[str] = None, time_max: Optional[str] = None, max_results: int = 20, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
-    """List calendar events."""
+    """List calendar events in a bounded window; defaults to now → +21d. Past `time_min` values far in the past are clamped so Google does not return the oldest 20 events first."""
     service = await get_calendar_service(user_id)
     if not service:
         return {"ok": False, "error": "not_configured", "message": "Google Calendar not configured."}
-    
-    now = datetime.utcnow().isoformat() + "Z"
+
+    now = _utc_now()
+    default_min = _to_rfc3339_z(now)
+    default_max = _to_rfc3339_z(now + timedelta(days=21))
+
+    eff_min = (time_min or default_min).strip()
+    eff_max = (time_max or default_max).strip()
+
+    p_min = _parse_rfc3339_utc(eff_min) or now
+    if p_min < now - timedelta(days=366):
+        logger.warning("list_events: time_min %s is far in the past; clamping to now", eff_min)
+        eff_min = default_min
+        p_min = now
+
+    p_max = _parse_rfc3339_utc(eff_max) or _parse_rfc3339_utc(default_max)
+    if p_max is None or p_max < p_min:
+        eff_max = _to_rfc3339_z(p_min + timedelta(days=21))
+
     events_result = service.events().list(
         calendarId="primary",
-        timeMin=time_min or now,
-        timeMax=time_max,
+        timeMin=eff_min,
+        timeMax=eff_max,
         maxResults=max_results,
         singleEvents=True,
         orderBy="startTime",
     ).execute()
-    return events_result.get("items", [])
+    return events_result.get("items", []) or []
 
 @server.tool()
 async def detect_overlaps(events: List[Dict[str, Any]], user_id: Optional[str] = None) -> Dict[str, Any]:
@@ -102,25 +140,34 @@ async def calendar_fetch_events(
     
     # Handle the case where the planner provides 'date' instead of start/end dates
     if date:
-        from datetime import datetime, timedelta
         target_date = date
         if date.lower() == "today":
-            target_date = datetime.utcnow().strftime("%Y-%m-%d")
+            target_date = _utc_now().strftime("%Y-%m-%d")
         elif date.lower() == "tomorrow":
-            target_date = (datetime.utcnow() + timedelta(days=1)).strftime("%Y-%m-%d")
-            
+            target_date = (_utc_now() + timedelta(days=1)).strftime("%Y-%m-%d")
+
         if not start_date:
             start_date = f"{target_date}T00:00:00Z"
         if not end_date:
             end_date = f"{target_date}T23:59:59Z"
-            
+
     if not start_date or not end_date:
         return {
-            "ok": False, 
-            "error": "missing_parameters", 
-            "message": "Either 'start_date' and 'end_date' must be provided, or 'date' must be provided."
+            "ok": False,
+            "error": "missing_parameters",
+            "message": "Either 'start_date' and 'end_date' must be provided, or 'date' must be provided.",
         }
-    
+
+    now = _utc_now()
+    s_end = _parse_rfc3339_utc(end_date)
+    if s_end is not None and s_end < now - timedelta(days=14):
+        logger.warning(
+            "calendar_fetch_events: window end %s is stale; using now → +3d UTC",
+            end_date,
+        )
+        start_date = _to_rfc3339_z(now)
+        end_date = _to_rfc3339_z(now + timedelta(days=3))
+
     events_result = service.events().list(
         calendarId="primary",
         timeMin=start_date,
@@ -129,7 +176,7 @@ async def calendar_fetch_events(
         singleEvents=True,
         orderBy="startTime",
     ).execute()
-    return {"ok": True, "events": events_result.get("items", [])}
+    return {"ok": True, "events": events_result.get("items", []) or []}
 
 @server.tool()
 async def calendar_find_free_slots(date: str, duration_minutes: int, user_id: Optional[str] = None) -> Dict[str, Any]:

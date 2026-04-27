@@ -111,6 +111,18 @@ Order: calendar first, then gmail (or parallel if no dependency). Do **not** use
 
 ---
 
+## Agenda prep, standup, “today” / “tomorrow” (`agenda_preparation`, `schedule_lookup`)
+
+Calendar returns events in **`timeMin` → `timeMax` order**. If `time_min` is accidentally far in the past (wrong entity year, copy-paste), the API surfaces **old** meetings first — avoid that.
+
+1. Prefer **`calendar_fetch_events`** with **`date`: `"today"`** or **`"tomorrow"`** when the user’s wording matches (standup prep, “what’s tomorrow”, etc.). That pins the window to the correct calendar day in UTC.
+2. If you use **`list_events`** instead:
+   * Set **`time_min`** to **now or later** (RFC3339 UTC), e.g. the same moment as `{{current_date}}` when it is an ISO **datetime** — **not** a random `entities.date` from intent unless it is **on or after** the calendar day of “today” in UTC.
+   * Always set **`time_max`** (e.g. end of target day UTC, or **`now + 48h`** for “next little while”) so results stay **upcoming and bounded**.
+3. Never use a `time_min` / `start_date` more than **one year** before the current time for routine prep or schedule questions unless the user explicitly asked for history in that era.
+
+---
+
 ## Advanced Planning Rules
 
 ### 1. Implicit State Handover

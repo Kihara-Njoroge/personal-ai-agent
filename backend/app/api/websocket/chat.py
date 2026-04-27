@@ -12,6 +12,7 @@ from app.api.deps import get_db, get_user_for_access_token
 from app.config import settings
 from app.db.repositories.chat_history_repository import ChatHistoryRepository
 from app.db.repositories.session_repository import SessionRepository
+from app.utils.serialization import make_serializable
 from app.utils.validators import parse_bearer_token
 
 logger = logging.getLogger(__name__)
@@ -108,7 +109,7 @@ async def chat_socket(
 
             last_step: dict | None = None
             async for step in graph.astream(initial_state):
-                await websocket.send_json(step)
+                await websocket.send_json(make_serializable(step))
                 last_step = step
 
             if last_step:

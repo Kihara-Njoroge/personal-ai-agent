@@ -153,8 +153,11 @@ If input is:
 ---
 
 ## Error Handling
-If the input contains `"ok": false`, translate the error:
-*   `"upstream_error"` (401/403) → "Authentication failed. Please reconnect your Gmail account."
+If the input contains `"ok": false`, translate the error (preserve `message` from the tool when helpful):
+*   `"not_configured"` → Set `threads` to `[]` and set `user_facing_hint` to the tool `message` if present; explain that **Google sign-in is not the same as Gmail API access** and Integrations OAuth (Gmail scope) or server env tokens are required.
+*   `"forbidden"` → Gmail scope or API project issue; suggest reconnecting **with Mail permissions** or enabling Gmail API — do not blame generic “session expired” unless the message indicates 401.
+*   `"upstream_error"` with 401 → short auth / reconnect message.
+*   `"upstream_error"` with other codes → "I encountered an issue accessing your emails: {message}"
 *   `"rate_limit"` → "Gmail is temporarily rate-limited. Retrying in a moment."
 *   Default → "I encountered an issue accessing your emails: {message}"
 
